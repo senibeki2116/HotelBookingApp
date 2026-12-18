@@ -65,6 +65,28 @@ const getStatus = (booking) =>
     .toLowerCase()
     .replaceAll(" ", "_");
 
+const getPaymentStatus = (booking) =>
+  String(
+    getValue(booking, ["paymentStatus", "payment_status"], "pending"),
+  ).toLowerCase();
+
+const getPaymentMethod = (booking) => {
+  const provider = String(
+    getValue(
+      booking,
+      ["paymentProvider", "paymentMethod", "payment_method"],
+      "",
+    ),
+  ).toLowerCase();
+
+  if (provider.includes("bank")) return "Bank Transfer";
+  if (provider.includes("hotel")) return "Pay at Hotel";
+  if (provider.includes("chapa")) return "Chapa";
+  if (provider.includes("telebirr")) return "Telebirr";
+
+  return provider ? provider.replaceAll("_", " ") : "Not specified";
+};
+
 const getDate = (booking, type) => {
   const keys =
     type === "checkIn"
@@ -109,9 +131,7 @@ const getRoomCount = (booking) => {
     1,
   );
 
-  if (Array.isArray(value)) {
-    return value.length || 1;
-  }
+  if (Array.isArray(value)) return value.length || 1;
 
   if (typeof value === "object" && value !== null) {
     return Number(value.count || value.quantity || 1) || 1;
@@ -127,9 +147,7 @@ const getGuestCount = (booking) => {
     1,
   );
 
-  if (Array.isArray(value)) {
-    return value.length || 1;
-  }
+  if (Array.isArray(value)) return value.length || 1;
 
   if (typeof value === "object" && value !== null) {
     return Number(value.count || value.total || 1) || 1;
@@ -184,9 +202,22 @@ const formatDate = (value) => {
   });
 };
 
+const formatDateTime = (value) => {
+  if (!value) return "Not submitted";
+
+  const date = new Date(value);
+
+  if (Number.isNaN(date.getTime())) return "—";
+
+  return date.toLocaleString("en-US", {
+    dateStyle: "medium",
+    timeStyle: "short",
+  });
+};
+
 const formatMoney = (booking) => {
   const amount = getAmount(booking);
-  const currency = getValue(booking, ["currency"], "ETB");
+  const currency = getValue(booking, ["paymentCurrency", "currency"], "ETB");
 
   try {
     return new Intl.NumberFormat("en-US", {
@@ -234,6 +265,18 @@ const statusLabel = (status) => {
   );
 };
 
+const paymentLabel = (status) => {
+  const labels = {
+    pending: "Pending",
+    paid: "Paid",
+    failed: "Failed",
+    cancelled: "Cancelled",
+    refunded: "Refunded",
+  };
+
+  return labels[status] || status;
+};
+
 // =========================================================
 // HOTEL ADMIN BOOKINGS COMPONENT
 // =========================================================
@@ -245,9 +288,13 @@ const HotelAdminBookings = () => {
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
   const [refreshing, setRefreshing] = useState(false);
+
   const [updatingBookingId, setUpdatingBookingId] = useState(null);
+  const [verifyingPaymentId, setVerifyingPaymentId] = useState(null);
 
   const [error, setError] = useState("");
+  const [successMessage, setSuccessMessage] = useState("");
+
   const [search, setSearch] = useState("");
   const [activeTab, setActiveTab] = useState("all");
 
@@ -277,21 +324,14 @@ const HotelAdminBookings = () => {
 
   const fetchData = useCallback(async (manual = false) => {
     if (requestInProgress.current) {
-      if (manual) {
-        pendingManualRefresh.current = true;
-      }
+      if (manual) pendingManualRefresh.current = true;
       return;
     }
 
     requestInProgress.current = true;
 
-    if (manual) {
-      setRefreshing(true);
-    }
-
-    if (!hasLoadedOnce.current) {
-      setLoading(true);
-    }
+    if (manual) setRefreshing(true);
+    if (!hasLoadedOnce.current) setLoading(true);
 
     setError("");
 
@@ -303,7 +343,6 @@ const HotelAdminBookings = () => {
 
       if (!mountedRef.current) return;
 
-      // HOTEL DATA
       if (hotelResult.status === "fulfilled") {
         const hotelData = hotelResult.value?.data;
 
@@ -327,7 +366,6 @@ const HotelAdminBookings = () => {
         );
       }
 
-      // BOOKINGS DATA
       if (bookingsResult.status === "rejected") {
         throw bookingsResult.reason;
       }
@@ -391,9 +429,7 @@ const HotelAdminBookings = () => {
           pendingManualRefresh.current = false;
 
           Promise.resolve().then(() => {
-            if (mountedRef.current) {
-              void fetchData(true);
-            }
+            if (mountedRef.current) void fetchData(true);
           });
         } else {
           setRefreshing(false);
@@ -465,24 +501,108 @@ const HotelAdminBookings = () => {
   const stats = useMemo(
     () => ({
       total: bookings.length,
-
       confirmed: bookings.filter(isConfirmed).length,
-
       pending: bookings.filter(
         (booking) => !isCancelled(booking) && !isConfirmed(booking),
       ).length,
-
       cancelled: bookings.filter(isCancelled).length,
+      unpaid: bookings.filter(
+        (booking) =>
+          !isCancelled(booking) && getPaymentStatus(booking) === "pending",
+      ).length,
     }),
     [bookings],
   );
+
+  // =========================================================
+  // VERIFY PAYMENT
+  // =========================================================
+
+  const handleVerifyPayment = async (booking) => {
+    const bookingId = getBookingId(booking);
+
+    if (!bookingId || verifyingPaymentId || updatingBookingId) return;
+
+    if (isCancelled(booking)) {
+      setError("Payment cannot be verified for a cancelled booking.");
+      return;
+    }
+
+    if (getPaymentStatus(booking) === "paid") {
+      setError("This booking has already been marked as paid.");
+      return;
+    }
+
+    const method = getPaymentMethod(booking);
+    const reference = booking.bankTransferReference;
+
+    if (
+      method === "Bank Transfer" &&
+      (!reference || !booking.paymentSubmittedAt)
+    ) {
+      setError("The customer has not submitted bank transfer details.");
+      return;
+    }
+
+    const confirmed = window.confirm(
+      `Have you confirmed that the payment of ${formatMoney(
+        booking,
+      )} was actually received for this booking?\n\n` +
+        "Only continue if you have checked the bank transaction or received the cash.",
+    );
+
+    if (!confirmed) return;
+
+    try {
+      setVerifyingPaymentId(bookingId);
+      setError("");
+      setSuccessMessage("");
+
+      const response = await API.patch(`/bookings/${bookingId}/payment/verify`);
+
+      const updatedBooking =
+        response.data?.booking ||
+        response.data?.data?.booking ||
+        response.data?.data;
+
+      if (updatedBooking && typeof updatedBooking === "object") {
+        setBookings((previous) => {
+          const updated = previous.map((item) =>
+            getBookingId(item) === bookingId
+              ? { ...item, ...updatedBooking }
+              : item,
+          );
+
+          bookingsRef.current = updated;
+          return updated;
+        });
+      } else {
+        await fetchData(false);
+      }
+
+      setSuccessMessage(
+        response.data?.message || "Payment verified successfully.",
+      );
+
+      setLastUpdated(new Date());
+    } catch (err) {
+      console.error("PAYMENT VERIFICATION ERROR:", err);
+
+      setError(
+        err?.response?.data?.message ||
+          "Unable to verify payment. Please try again.",
+      );
+    } finally {
+      setVerifyingPaymentId(null);
+    }
+  };
 
   // =========================================================
   // CONFIRM OR CANCEL BOOKING
   // =========================================================
 
   const handleBookingStatus = async (bookingId, status) => {
-    if (!bookingId || updatingBookingId) return;
+    if (!bookingId || updatingBookingId || verifyingPaymentId) return;
 
     const action = status === "confirmed" ? "confirm" : "cancel";
 
@@ -496,6 +616,7 @@ const HotelAdminBookings = () => {
     try {
       setUpdatingBookingId(bookingId);
       setError("");
+      setSuccessMessage("");
 
       const response = await API.patch(`/bookings/${bookingId}/status`, {
         status,
@@ -518,10 +639,10 @@ const HotelAdminBookings = () => {
           return updated;
         });
       } else {
-        // Reload from the server if the API does not return a booking.
         await fetchData(false);
       }
 
+      setSuccessMessage(`Booking ${status} successfully.`);
       setLastUpdated(new Date());
     } catch (err) {
       console.error(`Unable to ${action} reservation:`, err);
@@ -550,7 +671,6 @@ const HotelAdminBookings = () => {
         getHotelName(booking?.hotel || hotel);
 
       const id = getBookingId(booking);
-
       const roomName = getValue(booking, [
         "roomName",
         "roomType",
@@ -558,14 +678,25 @@ const HotelAdminBookings = () => {
       ]);
 
       const status = getStatus(booking);
+      const paymentStatus = getPaymentStatus(booking);
+      const paymentMethod = getPaymentMethod(booking);
 
       const matchesSearch =
         !query ||
-        [guest.name, guest.email, hotelName, id, roomName, status].some(
-          (value) =>
-            String(value || "")
-              .toLowerCase()
-              .includes(query),
+        [
+          guest.name,
+          guest.email,
+          hotelName,
+          id,
+          roomName,
+          status,
+          paymentStatus,
+          paymentMethod,
+          booking.bankTransferReference,
+        ].some((value) =>
+          String(value || "")
+            .toLowerCase()
+            .includes(query),
         );
 
       const checkIn = dateOnly(getDate(booking, "checkIn"));
@@ -664,12 +795,123 @@ const HotelAdminBookings = () => {
   );
 
   // =========================================================
+  // PAYMENT INFORMATION
+  // =========================================================
+
+  const renderPaymentInformation = (booking) => {
+    const paymentStatus = getPaymentStatus(booking);
+    const paymentMethod = getPaymentMethod(booking);
+    const bookingId = getBookingId(booking);
+
+    const isVerifying = verifyingPaymentId === bookingId;
+    const isPaid = paymentStatus === "paid";
+    const isBankTransfer = paymentMethod === "Bank Transfer";
+
+    const canVerify =
+      paymentStatus === "pending" &&
+      !isCancelled(booking) &&
+      (isBankTransfer
+        ? Boolean(booking.bankTransferReference && booking.paymentSubmittedAt)
+        : paymentMethod === "Pay at Hotel");
+
+    return (
+      <div className="payment-info-cell">
+        <span className="payment-method-name">{paymentMethod}</span>
+
+        <span className={`payment-status-badge payment-${paymentStatus}`}>
+          <i
+            className={`fa-solid ${
+              isPaid
+                ? "fa-circle-check"
+                : paymentStatus === "pending"
+                  ? "fa-clock"
+                  : "fa-circle-exclamation"
+            }`}
+          />
+          {paymentLabel(paymentStatus)}
+        </span>
+
+        {isBankTransfer && (
+          <div className="bank-transfer-details">
+            <small>
+              <strong>Reference:</strong>{" "}
+              {booking.bankTransferReference || "Not submitted"}
+            </small>
+
+            {booking.bankName && (
+              <small>
+                <strong>Bank:</strong> {booking.bankName}
+              </small>
+            )}
+
+            {booking.paymentSubmittedAt && (
+              <small>
+                <strong>Submitted:</strong>{" "}
+                {formatDateTime(booking.paymentSubmittedAt)}
+              </small>
+            )}
+
+            {booking.paymentProofUrl && (
+              <a
+                href={booking.paymentProofUrl}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="payment-proof-link"
+              >
+                <i className="fa-solid fa-file-image" />
+                View payment proof
+              </a>
+            )}
+          </div>
+        )}
+
+        {isPaid && booking.paymentVerifiedAt && (
+          <small className="payment-verified-date">
+            Verified: {formatDateTime(booking.paymentVerifiedAt)}
+          </small>
+        )}
+
+        {canVerify && (
+          <button
+            type="button"
+            className="verify-payment-button"
+            disabled={Boolean(verifyingPaymentId) || Boolean(updatingBookingId)}
+            onClick={() => handleVerifyPayment(booking)}
+          >
+            {isVerifying ? (
+              <>
+                <i className="fa-solid fa-spinner fa-spin" />
+                Verifying...
+              </>
+            ) : (
+              <>
+                <i className="fa-solid fa-check-circle" />
+                Verify Payment
+              </>
+            )}
+          </button>
+        )}
+
+        {!isPaid && !canVerify && paymentStatus === "pending" && (
+          <small className="payment-waiting-text">
+            {isBankTransfer
+              ? "Waiting for customer transfer details"
+              : "Awaiting payment"}
+          </small>
+        )}
+      </div>
+    );
+  };
+
+  // =========================================================
   // RESERVATION ACTION BUTTONS
   // =========================================================
 
   const renderBookingActions = (booking) => {
     const bookingId = getBookingId(booking);
+
     const isUpdating = updatingBookingId === bookingId;
+    const isBusy = Boolean(updatingBookingId || verifyingPaymentId);
 
     if (isCancelled(booking)) {
       return (
@@ -686,7 +928,7 @@ const HotelAdminBookings = () => {
           <button
             type="button"
             className="booking-confirm-button"
-            disabled={!bookingId || Boolean(updatingBookingId)}
+            disabled={!bookingId || isBusy}
             onClick={() => handleBookingStatus(bookingId, "confirmed")}
             title="Confirm reservation"
           >
@@ -702,7 +944,7 @@ const HotelAdminBookings = () => {
         <button
           type="button"
           className="booking-cancel-button"
-          disabled={!bookingId || Boolean(updatingBookingId)}
+          disabled={!bookingId || isBusy}
           onClick={() => handleBookingStatus(bookingId, "cancelled")}
           title="Cancel reservation"
         >
@@ -1014,23 +1256,42 @@ const HotelAdminBookings = () => {
             </div>
           </section>
 
-          {/* ERROR MESSAGE */}
+          {/* MESSAGES */}
 
           {error && (
             <div className="stayora-error">
               <i className="fa-solid fa-triangle-exclamation" />
 
               <div>
-                <strong>Couldn't update reservations</strong>
+                <strong>Action unsuccessful</strong>
                 <p>{error}</p>
               </div>
 
               <button
                 type="button"
-                disabled={refreshing}
-                onClick={handleRefresh}
+                onClick={() => setError("")}
+                aria-label="Dismiss error"
               >
-                Try again
+                ×
+              </button>
+            </div>
+          )}
+
+          {successMessage && (
+            <div className="stayora-success">
+              <i className="fa-solid fa-circle-check" />
+
+              <div>
+                <strong>Success</strong>
+                <p>{successMessage}</p>
+              </div>
+
+              <button
+                type="button"
+                onClick={() => setSuccessMessage("")}
+                aria-label="Dismiss success message"
+              >
+                ×
               </button>
             </div>
           )}
@@ -1097,6 +1358,25 @@ const HotelAdminBookings = () => {
             ))}
           </section>
 
+          {/* PAYMENT SUMMARY */}
+
+          <section className="payment-summary-strip">
+            <div>
+              <span className="payment-summary-icon">
+                <i className="fa-solid fa-wallet" />
+              </span>
+
+              <div>
+                <strong>Payments awaiting verification</strong>
+                <small>Pending payments across your active reservations</small>
+              </div>
+            </div>
+
+            <strong className="payment-summary-number">
+              {loading ? "—" : stats.unpaid}
+            </strong>
+          </section>
+
           {/* RESERVATIONS WORKSPACE */}
 
           <div className="stayora-workspace">
@@ -1110,7 +1390,7 @@ const HotelAdminBookings = () => {
                     </span>
                   </h3>
 
-                  <p>Review and manage your guest reservations.</p>
+                  <p>Review bookings and verify customer payments.</p>
                 </div>
 
                 <button
@@ -1266,6 +1546,7 @@ const HotelAdminBookings = () => {
                         <th>CHECK-OUT</th>
                         <th>GUESTS / ROOMS</th>
                         <th>AMOUNT</th>
+                        <th>PAYMENT</th>
                         <th>STATUS</th>
                         <th>ACTIONS</th>
                       </tr>
@@ -1275,7 +1556,6 @@ const HotelAdminBookings = () => {
                       {filteredBookings.map((booking) => {
                         const guest = getGuest(booking);
                         const id = getBookingId(booking) || guest.name;
-
                         const status = getStatus(booking);
 
                         const roomName = getValue(booking, [
@@ -1339,6 +1619,8 @@ const HotelAdminBookings = () => {
                                 {formatMoney(booking)}
                               </strong>
                             </td>
+
+                            <td>{renderPaymentInformation(booking)}</td>
 
                             <td>
                               <span className={`status-badge status-${status}`}>
@@ -1405,6 +1687,11 @@ const HotelAdminBookings = () => {
                           <strong>{formatMoney(booking)}</strong>
                         </div>
 
+                        <div className="reservation-card-payment">
+                          <strong>Payment information</strong>
+                          {renderPaymentInformation(booking)}
+                        </div>
+
                         <div className="reservation-card-actions">
                           {renderBookingActions(booking)}
                         </div>
@@ -1430,8 +1717,6 @@ const HotelAdminBookings = () => {
             {/* RIGHT SIDEBAR */}
 
             <aside className="stayora-right-column">
-              {/* RECENT BOOKINGS */}
-
               <section className="side-panel new-bookings-panel">
                 <div className="side-panel-heading">
                   <div>
@@ -1489,8 +1774,6 @@ const HotelAdminBookings = () => {
                   <i className="fa-solid fa-arrow-right" />
                 </button>
               </section>
-
-              {/* QUICK ACTIONS */}
 
               <section className="side-panel quick-actions-panel">
                 <div className="side-panel-heading">
@@ -1564,8 +1847,6 @@ const HotelAdminBookings = () => {
                 </button>
               </section>
 
-              {/* TODAY'S SUMMARY */}
-
               <section className="side-panel today-summary-panel">
                 <div className="side-panel-heading">
                   <div>
@@ -1606,7 +1887,6 @@ const HotelAdminBookings = () => {
                     {
                       bookings.filter((booking) => {
                         const checkIn = dateOnly(getDate(booking, "checkIn"));
-
                         const checkOut = dateOnly(getDate(booking, "checkOut"));
 
                         return (

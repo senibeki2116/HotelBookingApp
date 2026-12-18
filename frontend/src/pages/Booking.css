@@ -1,5 +1,5 @@
 /* =====================================================
-   BOOKING PAGE
+   STAYORA — PREMIUM BOOKING PAGE
 ===================================================== */
 
 .booking-page {
@@ -340,7 +340,7 @@
 }
 
 /* =====================================================
-   FORM SECTION
+   FORM SECTIONS
 ===================================================== */
 
 .form-section {
@@ -470,6 +470,80 @@
 }
 
 /* =====================================================
+   PAYMENT METHOD
+===================================================== */
+
+.payment-method-info {
+  margin-top: 14px;
+  padding: 16px;
+  border: 1px solid #e5d9bd;
+  border-radius: 10px;
+  background: #faf8f2;
+}
+
+.payment-method-info strong {
+  display: block;
+  margin-bottom: 7px;
+  color: #172b46;
+  font-size: 14px;
+}
+
+.payment-method-info p {
+  margin: 0;
+  color: #596273;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.chapa-info {
+  border: 1px solid #a7dfc1;
+  background: linear-gradient(135deg, #effbf4, #e5f7ed);
+  padding: 18px;
+  border-radius: 11px;
+}
+
+.chapa-info strong {
+  color: #087a47;
+  font-size: 15px;
+}
+
+.chapa-info p {
+  color: #426454;
+  line-height: 1.7;
+}
+
+.payment-instruction {
+  width: 100%;
+  margin: 12px 0;
+  padding: 15px 18px;
+  border: 1px solid #e5d9bd;
+  border-radius: 10px;
+  background: #faf8f2;
+}
+
+.payment-instruction strong {
+  display: block;
+  margin-bottom: 6px;
+  color: #172b46;
+  font-size: 14px;
+}
+
+.payment-instruction p {
+  margin: 0;
+  color: #596273;
+  font-size: 13px;
+  line-height: 1.7;
+}
+
+.payment-status-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  flex-wrap: wrap;
+  margin-top: 8px;
+}
+
+/* =====================================================
    PRICE SUMMARY
 ===================================================== */
 
@@ -539,34 +613,49 @@
 }
 
 /* =====================================================
-   CONFIRM BUTTON
+   PAYMENT / CONFIRM BOOKING BUTTON
 ===================================================== */
 
 .confirm-booking-button {
-  width: 100%;
-  height: 56px;
-  border: none;
-  border-radius: 10px;
-  background: #182233;
-  color: white;
-  display: flex;
+  display: flex !important;
   align-items: center;
   justify-content: center;
   gap: 12px;
+
+  width: 100%;
+  min-height: 60px;
+  margin-top: 20px;
+  padding: 15px 22px;
+
+  border: none;
+  border-radius: 11px;
+
+  background: #182233;
+  color: #ffffff;
+
   font-family: inherit;
-  font-size: 14px;
+  font-size: 16px;
   font-weight: 800;
+
   cursor: pointer;
+  visibility: visible;
+  opacity: 1;
+
+  position: relative;
+  z-index: 10;
+
+  box-shadow: 0 6px 18px rgba(24, 34, 51, 0.16);
+
   transition:
-    transform 0.2s ease,
-    background 0.2s ease,
-    box-shadow 0.2s ease;
+    transform 0.25s ease,
+    background 0.25s ease,
+    box-shadow 0.25s ease;
 }
 
 .confirm-booking-button:hover:not(:disabled) {
-  background: #252f42;
+  background: #263952;
   transform: translateY(-2px);
-  box-shadow: 0 9px 22px rgba(24, 34, 51, 0.2);
+  box-shadow: 0 10px 25px rgba(24, 34, 51, 0.22);
 }
 
 .confirm-booking-button:active:not(:disabled) {
@@ -574,28 +663,61 @@
 }
 
 .confirm-booking-button:disabled {
-  opacity: 0.65;
+  opacity: 0.55 !important;
   cursor: not-allowed;
+  box-shadow: none;
 }
 
 .confirm-booking-button > span:last-child {
   font-size: 19px;
 }
 
-.button-loader {
-  width: 17px;
-  height: 17px;
-  border: 2px solid rgba(255, 255, 255, 0.35);
-  border-top-color: white;
-  border-radius: 50%;
-  animation: buttonSpin 0.7s linear infinite;
+/* CHAPA ONLINE PAYMENT */
+
+.confirm-booking-button.chapa-payment-button {
+  background: #087a47 !important;
+  color: #ffffff !important;
+  border: 1px solid #06683c;
+  box-shadow: 0 6px 18px rgba(8, 122, 71, 0.2);
 }
 
-@keyframes buttonSpin {
+.confirm-booking-button.chapa-payment-button:hover:not(:disabled) {
+  background: #05643a !important;
+  transform: translateY(-2px);
+  box-shadow: 0 10px 25px rgba(8, 122, 71, 0.3);
+}
+
+.confirm-booking-button.chapa-payment-button:disabled {
+  opacity: 0.55 !important;
+  transform: none;
+  cursor: not-allowed;
+}
+
+.confirm-booking-button.chapa-payment-button > span {
+  display: inline-block;
+}
+
+/* BUTTON LOADING SPINNER */
+
+.button-loader {
+  width: 18px;
+  height: 18px;
+  border: 3px solid rgba(255, 255, 255, 0.4);
+  border-top-color: #ffffff;
+  border-radius: 50%;
+  animation: booking-spin 0.7s linear infinite;
+  flex-shrink: 0;
+}
+
+@keyframes booking-spin {
   to {
     transform: rotate(360deg);
   }
 }
+
+/* =====================================================
+   SECURITY MESSAGE
+===================================================== */
 
 .booking-security {
   display: flex;
@@ -613,7 +735,7 @@
 }
 
 /* =====================================================
-   LOADING
+   LOADING SCREEN
 ===================================================== */
 
 .booking-loading-screen {
@@ -644,6 +766,12 @@
   border-top-color: #b57927;
   border-radius: 50%;
   animation: bookingSpin 0.8s linear infinite;
+}
+
+@keyframes bookingSpin {
+  to {
+    transform: rotate(360deg);
+  }
 }
 
 /* =====================================================
@@ -714,7 +842,7 @@
 }
 
 /* =====================================================
-   RESPONSIVE
+   RESPONSIVE — TABLET
 ===================================================== */
 
 @media (max-width: 1050px) {
@@ -734,6 +862,10 @@
     padding: 28px;
   }
 }
+
+/* =====================================================
+   RESPONSIVE — MOBILE
+===================================================== */
 
 @media (max-width: 850px) {
   .booking-header {
@@ -837,7 +969,16 @@
   .booking-security {
     align-items: flex-start;
   }
+
+  .confirm-booking-button {
+    min-height: 56px;
+    font-size: 14px;
+  }
 }
+
+/* =====================================================
+   SMALL MOBILE
+===================================================== */
 
 @media (max-width: 380px) {
   .booking-page {

@@ -1,109 +1,122 @@
 .payment-result-page {
-  min-height: 75vh;
+  min-height: 100vh;
   display: flex;
-  justify-content: center;
   align-items: center;
-  padding: 40px 20px;
-  background: #f5f7fa;
+  justify-content: center;
+  padding: 35px 18px;
+  background: #faf8f3;
+  font-family: Inter, Arial, sans-serif;
 }
 
 .payment-result-card {
   width: 100%;
   max-width: 540px;
-  padding: 45px 35px;
-  border-radius: 16px;
-  background: #fff;
+  padding: 45px 32px;
   text-align: center;
-  box-shadow: 0 15px 45px rgba(20, 35, 60, 0.08);
+  background: #ffffff;
+  border-radius: 18px;
+  box-shadow: 0 15px 45px rgba(13, 27, 42, 0.09);
 }
 
 .payment-result-icon {
-  width: 75px;
-  height: 75px;
+  width: 78px;
+  height: 78px;
   margin: 0 auto 22px;
-  display: grid;
-  place-items: center;
+  display: flex;
+  align-items: center;
+  justify-content: center;
   border-radius: 50%;
-  background: #e5f7ed;
-  color: #16834b;
   font-size: 38px;
   font-weight: 700;
+  background: #fff3d9;
+  color: #b47b13;
+}
+
+.result-success .payment-result-icon {
+  background: #e5f5eb;
+  color: #21864b;
 }
 
 .result-failed .payment-result-icon,
 .result-error .payment-result-icon {
   background: #fdeaea;
-  color: #c03939;
+  color: #c0392b;
 }
 
 .result-pending .payment-result-icon {
-  background: #fff4d9;
-  color: #956500;
-}
-
-.payment-result-eyebrow {
-  color: #bd9447;
-  font-size: 11px;
-  font-weight: 800;
-  letter-spacing: 2px;
-}
-
-.payment-result-card h1 {
-  color: #17243a;
-  font-size: 28px;
-  margin: 15px 0;
-}
-
-.payment-result-card > p {
-  color: #777;
-  line-height: 1.7;
-  font-size: 14px;
+  background: #fff3d9;
+  color: #b47b13;
 }
 
 .payment-loading-spinner {
-  width: 48px;
-  height: 48px;
+  width: 62px;
+  height: 62px;
   margin: 0 auto 25px;
-  border: 4px solid #e9edf2;
-  border-top-color: #bd9447;
+  border: 5px solid #eee9dd;
+  border-top-color: #c89b3c;
   border-radius: 50%;
-  animation: paymentSpin 0.8s linear infinite;
+  animation: payment-spin 0.8s linear infinite;
 }
 
-@keyframes paymentSpin {
+@keyframes payment-spin {
   to {
     transform: rotate(360deg);
   }
 }
 
+.payment-result-eyebrow {
+  display: block;
+  margin-bottom: 14px;
+  color: #c89b3c;
+  font-size: 12px;
+  font-weight: 700;
+  letter-spacing: 3px;
+}
+
+.payment-result-card h1 {
+  margin: 0 0 14px;
+  color: #0d1b2a;
+  font-family: Georgia, serif;
+  font-size: 30px;
+}
+
+.payment-result-card > p {
+  margin: 0 auto 25px;
+  max-width: 400px;
+  color: #667085;
+  font-size: 15px;
+  line-height: 1.8;
+}
+
 .payment-result-details {
-  margin-top: 25px;
+  margin: 25px 0;
   padding: 20px;
-  border-radius: 10px;
-  background: #f7f8fa;
+  background: #faf8f3;
+  border-radius: 12px;
   text-align: left;
 }
 
-.payment-result-details div {
+.payment-result-details > div {
   display: flex;
   justify-content: space-between;
   gap: 15px;
-  padding: 11px 0;
-  border-bottom: 1px solid #e8ebef;
+  padding: 12px 0;
+  border-bottom: 1px solid #eae5da;
 }
 
-.payment-result-details div:last-child {
+.payment-result-details > div:last-child {
   border-bottom: none;
 }
 
 .payment-result-details span {
-  color: #777;
-  font-size: 12px;
+  color: #667085;
+  font-size: 13px;
 }
 
 .payment-result-details strong {
-  color: #17243a;
-  font-size: 12px;
+  max-width: 65%;
+  color: #17324b;
+  font-size: 13px;
   text-align: right;
   overflow-wrap: anywhere;
 }
@@ -112,116 +125,76 @@
   display: flex;
   flex-direction: column;
   gap: 12px;
-  margin-top: 28px;
+  margin-top: 25px;
 }
 
 .payment-result-actions button {
-  padding: 14px 20px;
+  width: 100%;
+  min-height: 48px;
+  padding: 13px 18px;
   border: none;
-  border-radius: 7px;
-  cursor: pointer;
-  font-size: 13px;
+  border-radius: 8px;
+  font-size: 14px;
   font-weight: 700;
-  transition: 0.2s ease;
+  cursor: pointer;
+  transition: 0.25s ease;
 }
 
 .payment-check-btn {
-  background: #bd9447;
-  color: #17243a;
+  background: #c89b3c;
+  color: #ffffff;
+}
+
+.payment-check-btn:hover {
+  background: #a97e29;
 }
 
 .payment-bookings-btn {
-  background: #17243a;
-  color: white;
+  background: #17324b;
+  color: #ffffff;
 }
 
-.payment-result-actions button:hover {
-  opacity: 0.9;
-  transform: translateY(-2px);
+.payment-bookings-btn:hover {
+  background: #0d1b2a;
+}
+
+.payment-home-btn {
+  background: #f1eee7;
+  color: #17324b;
+}
+
+.payment-home-btn:hover {
+  background: #e7e1d5;
 }
 
 .payment-result-actions button:disabled {
   opacity: 0.6;
   cursor: not-allowed;
-  transform: none;
 }
 
 .payment-result-note {
   display: block;
-  margin-top: 28px;
-  color: #999;
-  font-size: 11px;
+  margin-top: 30px;
+  color: #98a2b3;
+  font-size: 12px;
 }
 
-@media (max-width: 500px) {
+@media (max-width: 480px) {
   .payment-result-card {
     padding: 35px 20px;
   }
 
   .payment-result-card h1 {
-    font-size: 23px;
+    font-size: 25px;
   }
 
-  .payment-result-details div {
+  .payment-result-details > div {
     flex-direction: column;
-    gap: 5px;
+    gap: 6px;
   }
 
   .payment-result-details strong {
+    max-width: 100%;
     text-align: left;
-  }
-}
-/* Better keyboard accessibility */
-.payment-result-actions button:focus-visible {
-  outline: 3px solid #bd9447;
-  outline-offset: 3px;
-}
-
-/* Prevent long transaction references from breaking the layout */
-.payment-result-details {
-  min-width: 0;
-  overflow: hidden;
-}
-
-/* Smooth appearance */
-.payment-result-card {
-  animation: paymentCardAppear 0.35s ease;
-}
-
-@keyframes paymentCardAppear {
-  from {
-    opacity: 0;
-    transform: translateY(12px);
-  }
-
-  to {
-    opacity: 1;
-    transform: translateY(0);
-  }
-}
-
-/* Mobile layout */
-@media (max-width: 500px) {
-  .payment-result-page {
-    padding: 25px 14px;
-  }
-
-  .payment-result-card {
-    width: 100%;
-  }
-
-  .payment-result-details strong {
-    overflow-wrap: anywhere;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .payment-result-card,
-  .payment-loading-spinner {
-    animation: none;
-  }
-
-  .payment-result-actions button {
-    transition: none;
   }
 }

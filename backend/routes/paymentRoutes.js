@@ -2,18 +2,17 @@ const express = require("express");
 const router = express.Router();
 
 const {
-  initializePayment,
-  verifyPayment,
+  processDemoPayment,
+  getPaymentStatus,
   getPaymentReceipt,
-  chapaCallback,
 } = require("../controllers/paymentController");
 
 const { protect } = require("../middleware/authMiddleware");
 
-router.get("/callback", chapaCallback);
+router.post("/demo/:bookingId", protect, processDemoPayment);
 
-router.post("/initialize/:bookingId", protect, initializePayment);
-router.get("/verify/:tx_ref", protect, verifyPayment);
+router.get("/status/:bookingId", protect, getPaymentStatus);
+
 router.get("/receipt/:bookingId", protect, getPaymentReceipt);
 
 module.exports = router;

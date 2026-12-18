@@ -2934,3 +2934,264 @@
     animation: none;
   }
 }
+
+/* =====================================================
+   PAYMENT VERIFICATION
+===================================================== */
+
+.payment-info-cell {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 7px;
+  min-width: 155px;
+  max-width: 230px;
+}
+
+.payment-method-name {
+  color: #172033;
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: capitalize;
+}
+
+.payment-status-badge {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 5px 9px;
+  border-radius: 20px;
+  font-size: 11px;
+  font-weight: 700;
+  white-space: nowrap;
+}
+
+.payment-pending {
+  color: #9a6700;
+  background: #fff5d9;
+}
+
+.payment-paid {
+  color: #087443;
+  background: #e3f8ed;
+}
+
+.payment-failed,
+.payment-cancelled {
+  color: #b42318;
+  background: #feeceb;
+}
+
+.payment-refunded {
+  color: #5145a0;
+  background: #eeebff;
+}
+
+.bank-transfer-details {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  color: #64748b;
+  font-size: 11px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
+}
+
+.bank-transfer-details strong {
+  color: #334155;
+}
+
+.payment-proof-link {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  color: #b58b43;
+  font-size: 11px;
+  font-weight: 700;
+  text-decoration: none;
+}
+
+.payment-proof-link:hover {
+  color: #8b682c;
+  text-decoration: underline;
+}
+
+.payment-verified-date,
+.payment-waiting-text {
+  color: #64748b;
+  font-size: 10px;
+  line-height: 1.4;
+}
+
+.verify-payment-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 7px;
+  width: 100%;
+  min-height: 34px;
+  padding: 8px 10px;
+  border: none;
+  border-radius: 7px;
+  background: #0d7250;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 700;
+  cursor: pointer;
+  transition:
+    background 0.2s ease,
+    transform 0.2s ease;
+}
+
+.verify-payment-button:hover:not(:disabled) {
+  background: #095b3e;
+  transform: translateY(-1px);
+}
+
+.verify-payment-button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.payment-summary-strip {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 20px;
+  margin: 22px 0;
+  padding: 17px 22px;
+  border: 1px solid #e9e3d6;
+  border-radius: 12px;
+  background: #ffffff;
+}
+
+.payment-summary-strip > div {
+  display: flex;
+  align-items: center;
+  gap: 13px;
+}
+
+.payment-summary-icon {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 42px;
+  border-radius: 10px;
+  background: #fff5df;
+  color: #a77b32;
+  font-size: 17px;
+}
+
+.payment-summary-strip > div > div {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+
+.payment-summary-strip > div strong {
+  color: #172033;
+  font-size: 13px;
+}
+
+.payment-summary-strip > div small {
+  color: #718096;
+  font-size: 11px;
+}
+
+.payment-summary-number {
+  color: #a77b32;
+  font-size: 25px;
+  font-weight: 800;
+}
+
+.reservation-card-payment {
+  margin-top: 15px;
+  padding-top: 14px;
+  border-top: 1px solid #edf0f4;
+}
+
+.reservation-card-payment > strong {
+  display: block;
+  margin-bottom: 10px;
+  color: #172033;
+  font-size: 12px;
+}
+
+.reservation-card-payment .payment-info-cell {
+  max-width: none;
+}
+
+.reservation-card-payment .verify-payment-button {
+  max-width: 180px;
+}
+
+.stayora-success {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  margin: 15px 0;
+  padding: 14px 17px;
+  border: 1px solid #b8e7cd;
+  border-radius: 9px;
+  background: #effaf3;
+  color: #087443;
+}
+
+.stayora-success > i {
+  font-size: 20px;
+}
+
+.stayora-success > div {
+  flex: 1;
+}
+
+.stayora-success strong {
+  display: block;
+  font-size: 13px;
+}
+
+.stayora-success p {
+  margin: 3px 0 0;
+  color: #39775a;
+  font-size: 12px;
+}
+
+.stayora-success button {
+  border: none;
+  background: transparent;
+  color: #39775a;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+.stayora-error button {
+  border: none;
+  background: transparent;
+  color: #a12620;
+  font-size: 20px;
+  cursor: pointer;
+}
+
+@media (max-width: 1200px) {
+  .reservation-table-wrap {
+    overflow-x: auto;
+  }
+
+  .reservation-table {
+    min-width: 1100px;
+  }
+}
+
+@media (max-width: 600px) {
+  .payment-summary-strip {
+    padding: 13px;
+  }
+
+  .payment-summary-number {
+    font-size: 21px;
+  }
+
+  .payment-summary-strip > div small {
+    max-width: 190px;
+  }
+}

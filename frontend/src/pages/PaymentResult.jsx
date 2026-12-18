@@ -1,4 +1,4 @@
-import { useContext, useEffect, useState } from "react";
+import { useContext, useEffect, useState, useCallback } from "react";
 import { useNavigate, useSearchParams } from "react-router-dom";
 import axios from "axios";
 import { AuthContext } from "../context/AuthContext";
@@ -11,14 +11,15 @@ function PaymentResult() {
   const navigate = useNavigate();
   const { token } = useContext(AuthContext);
 
+  const bookingId = searchParams.get("bookingId");
+  const txRef = searchParams.get("tx_ref");
+  const returnedStatus = searchParams.get("status");
+
   const [status, setStatus] = useState("checking");
   const [message, setMessage] = useState("Verifying your payment...");
   const [payment, setPayment] = useState(null);
 
-  const txRef = searchParams.get("tx_ref");
-  const returnedStatus = searchParams.get("status");
-
-  const verifyPayment = async () => {
+  const verifyPayment = useCallback(async () => {
     if (!token) {
       setStatus("error");
       setMessage("Please log in to verify your payment.");
@@ -44,20 +45,29 @@ function PaymentResult() {
         },
       );
 
-      const paymentStatus = response.data.paymentStatus;
+      const data = response.data || {};
 
-      setPayment(response.data);
+      setPayment(data);
+
+      const paymentStatus = String(
+        data.paymentStatus || data.status || "",
+      ).toLowerCase();
 
       if (paymentStatus === "paid") {
         setStatus("success");
         setMessage("Your payment was completed successfully.");
-      } else if (paymentStatus === "failed" || paymentStatus === "cancelled") {
+      } else if (
+        paymentStatus === "failed" ||
+        paymentStatus === "cancelled" ||
+        paymentStatus === "refunded"
+      ) {
         setStatus("failed");
         setMessage("Your payment was not completed.");
       } else {
         setStatus("pending");
         setMessage(
-          "Your payment is not confirmed yet. You can check again shortly.",
+          data.message ||
+            "Your payment is not confirmed yet. Please check again shortly.",
         );
       }
     } catch (error) {
@@ -72,15 +82,9 @@ function PaymentResult() {
           "We could not verify your payment. Please try again.",
       );
     }
-  };
+  }, [token, txRef]);
 
   useEffect(() => {
-    if (!token) {
-      setStatus("error");
-      setMessage("Please log in to verify your payment.");
-      return;
-    }
-
     if (returnedStatus === "missing_reference" || !txRef) {
       setStatus("error");
       setMessage("Payment reference was not found.");
@@ -88,7 +92,7 @@ function PaymentResult() {
     }
 
     verifyPayment();
-  }, [token, txRef, returnedStatus]);
+  }, [verifyPayment, returnedStatus, txRef]);
 
   const getIcon = () => {
     if (status === "success") return "✓";
@@ -96,6 +100,12 @@ function PaymentResult() {
     if (status === "pending") return "…";
     return "";
   };
+
+  const displayAmount =
+    payment?.amount ?? payment?.totalPrice ?? payment?.booking?.totalPrice;
+
+  const displayBookingId =
+    payment?.bookingId || payment?.booking?._id || bookingId;
 
   return (
     <main className="payment-result-page">
@@ -120,29 +130,35 @@ function PaymentResult() {
 
         {payment && (
           <div className="payment-result-details">
-            <div>
-              <span>Booking ID</span>
-              <strong>
-                {String(payment.bookingId).slice(-8).toUpperCase()}
-              </strong>
-            </div>
+            {displayBookingId && (
+              <div>
+                <span>Booking ID</span>
+                <strong>
+                  {String(displayBookingId).slice(-8).toUpperCase()}
+                </strong>
+              </div>
+            )}
 
             <div>
               <span>Payment reference</span>
               <strong>{txRef}</strong>
             </div>
 
-            <div>
-              <span>Amount</span>
-              <strong>
-                {payment.currency || "ETB"}{" "}
-                {Number(payment.amount || 0).toLocaleString()}
-              </strong>
-            </div>
+            {displayAmount !== undefined && (
+              <div>
+                <span>Amount</span>
+                <strong>
+                  {payment.currency || payment.paymentCurrency || "ETB"}{" "}
+                  {Number(displayAmount).toLocaleString()}
+                </strong>
+              </div>
+            )}
 
             <div>
               <span>Payment status</span>
-              <strong>{payment.paymentStatus}</strong>
+              <strong>
+                {payment.paymentStatus || payment.status || "Pending"}
+              </strong>
             </div>
           </div>
         )}
@@ -167,6 +183,14 @@ function PaymentResult() {
             onClick={() => navigate("/my-bookings")}
           >
             Return to My Bookings
+          </button>
+
+          <button
+            type="button"
+            className="payment-home-btn"
+            onClick={() => navigate("/")}
+          >
+            Back to Home
           </button>
         </div>
 

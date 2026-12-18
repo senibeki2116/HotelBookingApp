@@ -1,5 +1,4 @@
 const express = require("express");
-
 const router = express.Router();
 
 const {
@@ -10,51 +9,42 @@ const {
   getAllBookings,
   getMyHotelBookings,
   updateBookingStatus,
+  selectBookingPaymentMethod,
+  submitBankTransferPayment,
+  verifyBookingPayment,
 } = require("../controllers/bookingController");
 
 const { protect } = require("../middleware/authMiddleware");
-const hotelAdmin = require("../middleware/hotelAdminMiddleware");
 
-// =====================================================
-// CUSTOMER - CREATE BOOKING
-// =====================================================
-
+// Create booking
 router.post("/", protect, createBooking);
 
-// =====================================================
-// ADMIN - ALL BOOKINGS
-// =====================================================
+// My bookings
+router.get("/my-bookings", protect, getMyBookings);
 
-router.get("/", protect, getAllBookings);
+// Hotel admin bookings
+router.get("/my-hotel", protect, getMyHotelBookings);
+router.get("/hotel-admin/my-bookings", protect, getMyHotelBookings);
 
-// =====================================================
-// CUSTOMER - MY BOOKINGS
-// =====================================================
+// Admin bookings
+router.get("/admin/all", protect, getAllBookings);
 
-router.get("/my", protect, getMyBookings);
+// Update booking
+router.patch("/:id/status", protect, updateBookingStatus);
 
-// =====================================================
-// HOTEL ADMIN - MY HOTEL BOOKINGS
-// =====================================================
+// Select payment method
+router.patch("/:id/payment-method", protect, selectBookingPaymentMethod);
 
-router.get("/my-hotel", protect, hotelAdmin, getMyHotelBookings);
+// Submit bank transfer
+router.post("/:id/bank-transfer", protect, submitBankTransferPayment);
 
-// =====================================================
-// SINGLE BOOKING
-// =====================================================
+// Verify payment
+router.patch("/:id/verify-payment", protect, verifyBookingPayment);
 
-// =====================================================
-// HOTEL ADMIN - UPDATE BOOKING STATUS
-// =====================================================
-
-router.patch("/:id/status", protect, hotelAdmin, updateBookingStatus);
-
+// Get booking by ID - keep last
 router.get("/:id", protect, getBookingById);
 
-// =====================================================
-// DELETE BOOKING
-// =====================================================
-
+// Delete booking - keep last
 router.delete("/:id", protect, deleteBooking);
 
 module.exports = router;

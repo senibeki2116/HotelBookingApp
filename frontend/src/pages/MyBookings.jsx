@@ -1,10 +1,14 @@
-import { useEffect, useState, useContext } from "react";
+import { useEffect, useState, useContext, useCallback } from "react";
 import axios from "axios";
 import { AuthContext } from "../context/AuthContext";
 import fallbackImg from "../images/regImage.png";
 import "./MyBookings.css";
 
 const API_URL = "http://localhost:5000";
+
+// =====================================================
+// HELPER FUNCTIONS
+// =====================================================
 
 const getBookingImageUrl = (image) => {
   if (!image || typeof image !== "string") return fallbackImg;
@@ -21,7 +25,9 @@ const formatDate = (date) => {
 
   const parsedDate = new Date(date);
 
-  if (Number.isNaN(parsedDate.getTime())) return "Not available";
+  if (Number.isNaN(parsedDate.getTime())) {
+    return "Not available";
+  }
 
   return parsedDate.toLocaleDateString("en-US", {
     day: "2-digit",
@@ -39,9 +45,79 @@ const formatAmount = (amount, currency = "ETB") => {
   })}`;
 };
 
+// =====================================================
+// PAYMENT METHOD NORMALIZATION
+// =====================================================
+
+const normalizePaymentProvider = (booking) => {
+  const aliases = {
+    demo: "demo",
+    demo_payment: "demo",
+    "demo payment": "demo",
+    pay_at_hotel: "pay_at_hotel",
+    "pay at hotel": "pay_at_hotel",
+    bank_transfer: "bank_transfer",
+    "bank transfer": "bank_transfer",
+  };
+
+  const values = [booking?.paymentProvider, booking?.paymentMethod];
+
+  for (const rawValue of values) {
+    const value = String(rawValue || "")
+      .trim()
+      .toLowerCase()
+      .replace(/[\s-]+/g, "_");
+
+    if (aliases[value]) {
+      return aliases[value];
+    }
+  }
+
+  return "";
+};
+
+const getPaymentMethod = (provider) => {
+  const methods = {
+    demo: "Demo Payment",
+    pay_at_hotel: "Pay at Hotel",
+    bank_transfer: "Bank Transfer",
+  };
+
+  return methods[provider] || "Not selected";
+};
+
+// =====================================================
+// NORMALIZE BOOKINGS API RESPONSE
+// =====================================================
+
+const normalizeBookingsResponse = (data) => {
+  if (Array.isArray(data)) return data;
+
+  if (Array.isArray(data?.bookings)) {
+    return data.bookings;
+  }
+
+  if (Array.isArray(data?.data)) {
+    return data.data;
+  }
+
+  if (Array.isArray(data?.data?.bookings)) {
+    return data.data.bookings;
+  }
+
+  return [];
+};
+
+// =====================================================
+// MY BOOKINGS COMPONENT
+// =====================================================
+
 function MyBookings() {
+  const { token } = useContext(AuthContext);
+
   const [bookings, setBookings] = useState([]);
   const [loading, setLoading] = useState(true);
+  const [errorMessage, setErrorMessage] = useState("");
 
   // Review states
   const [reviewedBookingIds, setReviewedBookingIds] = useState([]);
@@ -50,20 +126,83 @@ function MyBookings() {
   const [comment, setComment] = useState("");
   const [submittingReview, setSubmittingReview] = useState(false);
 
-  // Payment states
-  const [payingBookingId, setPayingBookingId] = useState(null);
+  // Receipt states
   const [receipt, setReceipt] = useState(null);
   const [loadingReceiptId, setLoadingReceiptId] = useState(null);
 
-  const { token } = useContext(AuthContext);
+  // Cancellation states
+  const [cancellingBookingId, setCancellingBookingId] = useState(null);
 
-  // Fetch bookings and reviews
+  // =====================================================
+  // AUTH CONFIGURATION
+  // =====================================================
+
+  const getAuthConfig = useCallback(
+    () => ({
+      headers: {
+        Authorization: `Bearer ${token}`,
+      },
+    }),
+    [token],
+  );
+
+  // =====================================================
+  // FETCH MY BOOKINGS
+  // =====================================================
+
+  const fetchBookings = useCallback(async () => {
+    if (!token) {
+      setBookings([]);
+      setLoading(false);
+      return [];
+    }
+
+    try {
+      setErrorMessage("");
+
+      const response = await axios.get(
+        `${API_URL}/api/bookings/my-bookings`,
+        getAuthConfig(),
+      );
+
+      const bookingData = normalizeBookingsResponse(response.data);
+
+      setBookings(bookingData);
+
+      console.log("MY BOOKINGS:", bookingData);
+
+      return bookingData;
+    } catch (error) {
+      console.error(
+        "FETCH BOOKINGS ERROR:",
+        error.response?.data || error.message,
+      );
+
+      setErrorMessage(
+        error.response?.data?.message ||
+          "Unable to load your reservations. Please try again.",
+      );
+
+      throw error;
+    }
+  }, [token, getAuthConfig]);
+
+  // =====================================================
+  // FETCH BOOKINGS AND REVIEWS ON PAGE LOAD
+  // =====================================================
+
   useEffect(() => {
+    let active = true;
+
     const fetchData = async () => {
       if (!token) {
+        setBookings([]);
         setLoading(false);
         return;
       }
+
+      setLoading(true);
+      setErrorMessage("");
 
       const config = {
         headers: {
@@ -72,24 +211,45 @@ function MyBookings() {
       };
 
       try {
-        const bookingsResponse = await axios.get(
-          `${API_URL}/api/bookings/my`,
-          config,
-        );
+        const [bookingsResult, reviewsResult] = await Promise.allSettled([
+          axios.get(`${API_URL}/api/bookings/my-bookings`, config),
+          axios.get(`${API_URL}/api/reviews/my`, config),
+        ]);
 
-        setBookings(
-          Array.isArray(bookingsResponse.data) ? bookingsResponse.data : [],
-        );
+        if (!active) return;
 
-        try {
-          const reviewsResponse = await axios.get(
-            `${API_URL}/api/reviews/my`,
-            config,
+        // BOOKINGS
+        if (bookingsResult.status === "fulfilled") {
+          const bookingData = normalizeBookingsResponse(
+            bookingsResult.value.data,
           );
 
-          const reviews = Array.isArray(reviewsResponse.data)
-            ? reviewsResponse.data
-            : [];
+          setBookings(bookingData);
+
+          console.log("MY BOOKINGS DATA:", bookingData);
+        } else {
+          const error = bookingsResult.reason;
+
+          console.error(
+            "BOOKINGS ERROR:",
+            error.response?.data || error.message,
+          );
+
+          setErrorMessage(
+            error.response?.data?.message ||
+              "Unable to load your reservations.",
+          );
+        }
+
+        // REVIEWS
+        if (reviewsResult.status === "fulfilled") {
+          const reviewsData = reviewsResult.value.data;
+
+          const reviews = Array.isArray(reviewsData)
+            ? reviewsData
+            : Array.isArray(reviewsData?.reviews)
+              ? reviewsData.reviews
+              : [];
 
           setReviewedBookingIds(
             reviews
@@ -101,89 +261,25 @@ function MyBookings() {
               .filter(Boolean)
               .map(String),
           );
-        } catch (reviewError) {
+        } else {
           console.error(
-            "Unable to load your reviews:",
-            reviewError.response?.data || reviewError.message,
+            "REVIEWS ERROR:",
+            reviewsResult.reason.response?.data || reviewsResult.reason.message,
           );
         }
-      } catch (error) {
-        console.error(
-          "Unable to load bookings:",
-          error.response?.data || error.message,
-        );
       } finally {
-        setLoading(false);
+        if (active) {
+          setLoading(false);
+        }
       }
     };
 
     fetchData();
+
+    return () => {
+      active = false;
+    };
   }, [token]);
-
-  // =====================================================
-  // CHAPA PAYMENT INITIALIZATION
-  // =====================================================
-
-  const initializePayment = async (bookingId) => {
-    if (!token) {
-      alert("Please log in to make a payment.");
-      return;
-    }
-
-    if (payingBookingId) return;
-
-    setPayingBookingId(bookingId);
-
-    try {
-      const response = await axios.post(
-        `${API_URL}/api/payments/initialize/${bookingId}`,
-        {},
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-            "Content-Type": "application/json",
-          },
-          timeout: 30000,
-        },
-      );
-
-      console.log("CHAPA INITIALIZATION RESPONSE:", response.data);
-
-      const checkoutUrl = response.data?.checkoutUrl;
-
-      if (!response.data?.success || !checkoutUrl) {
-        throw new Error(
-          response.data?.message || "Chapa did not return a checkout URL.",
-        );
-      }
-
-      // Redirect to Chapa's hosted checkout.
-      window.location.assign(checkoutUrl);
-    } catch (error) {
-      // Log the complete Axios error for debugging.
-      console.error("========== CHAPA PAYMENT ERROR ==========");
-      console.error("ERROR OBJECT:", error);
-      console.error("ERROR MESSAGE:", error.message);
-      console.error("HTTP STATUS:", error.response?.status);
-      console.error(
-        "SERVER RESPONSE:",
-        JSON.stringify(error.response?.data ?? null, null, 2),
-      );
-      console.error("REQUEST URL:", error.config?.url);
-      console.error("REQUEST METHOD:", error.config?.method);
-      console.error("==========================================");
-
-      const serverMessage =
-        error.response?.data?.message ||
-        error.response?.data?.error ||
-        error.message ||
-        "Unable to start payment. Please try again.";
-
-      alert(`Payment initialization failed:\n${serverMessage}`);
-
-      setPayingBookingId(null);
-    }
-  };
 
   // =====================================================
   // LOAD PAYMENT RECEIPT
@@ -200,19 +296,23 @@ function MyBookings() {
     try {
       const response = await axios.get(
         `${API_URL}/api/payments/receipt/${bookingId}`,
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        },
+        getAuthConfig(),
       );
 
-      setReceipt(response.data.receipt);
+      const receiptData = response.data?.receipt;
+
+      if (!receiptData) {
+        throw new Error("Receipt information was not returned.");
+      }
+
+      setReceipt(receiptData);
     } catch (error) {
       console.error("RECEIPT ERROR:", error.response?.data || error.message);
 
       alert(
-        error.response?.data?.message || "Unable to load your payment receipt.",
+        error.response?.data?.message ||
+          error.message ||
+          "Unable to load your payment receipt.",
       );
     } finally {
       setLoadingReceiptId(null);
@@ -231,32 +331,91 @@ function MyBookings() {
   // CANCEL BOOKING
   // =====================================================
 
-  const deleteBooking = async (id) => {
-    const confirmDelete = window.confirm(
-      "Are you sure you want to cancel this booking?",
+  const deleteBooking = async (bookingId) => {
+    if (!bookingId) {
+      alert("Invalid booking ID.");
+      return;
+    }
+
+    if (!token) {
+      alert("Your session has expired. Please log in again.");
+      return;
+    }
+
+    if (cancellingBookingId) return;
+
+    const confirmed = window.confirm(
+      "Are you sure you want to cancel this reservation?",
     );
 
-    if (!confirmDelete) return;
+    if (!confirmed) return;
+
+    setCancellingBookingId(bookingId);
 
     try {
-      await axios.delete(`${API_URL}/api/bookings/${id}`, {
-        headers: {
-          Authorization: `Bearer ${token}`,
-        },
-      });
+      const deleteUrl = `${API_URL}/api/bookings/${bookingId}`;
 
-      setBookings((previous) =>
-        previous.filter((booking) => booking._id !== id),
+      console.log("========== CANCELLATION REQUEST ==========");
+      console.log("BOOKING ID:", bookingId);
+      console.log("DELETE URL:", deleteUrl);
+
+      const response = await axios.delete(deleteUrl, getAuthConfig());
+
+      console.log("CANCELLATION SUCCESS:", response.data);
+
+      // Update the booking immediately.
+      setBookings((previousBookings) =>
+        previousBookings.map((booking) =>
+          String(booking._id) === String(bookingId)
+            ? {
+                ...booking,
+                ...(response.data?.booking || {}),
+                status: "cancelled",
+                paymentStatus:
+                  response.data?.booking?.paymentStatus || "cancelled",
+              }
+            : booking,
+        ),
       );
 
-      alert("Booking cancelled successfully!");
+      alert(
+        response.data?.message ||
+          "Your reservation has been cancelled successfully.",
+      );
+
+      // Refresh bookings from the database.
+      await fetchBookings();
     } catch (error) {
-      console.error(
-        "CANCEL BOOKING ERROR:",
-        error.response?.data || error.message,
-      );
+      console.error("========== CANCELLATION ERROR ==========");
+      console.error("ERROR:", error);
+      console.error("HTTP STATUS:", error.response?.status);
+      console.error("SERVER RESPONSE:", error.response?.data);
+      console.error("ERROR MESSAGE:", error.message);
 
-      alert(error.response?.data?.message || "Failed to cancel booking.");
+      let message =
+        error.response?.data?.message ||
+        error.message ||
+        "Unable to cancel your reservation.";
+
+      if (error.response?.status === 404) {
+        message =
+          "Cancellation endpoint not found. Please check your backend booking routes.";
+      } else if (error.response?.status === 401) {
+        message = "Your session has expired. Please log in again.";
+      } else if (error.response?.status === 403) {
+        message = "You are not authorized to cancel this reservation.";
+      } else if (error.response?.status === 400) {
+        message =
+          error.response?.data?.message ||
+          "This reservation cannot currently be cancelled.";
+      } else if (!error.response) {
+        message =
+          "Cannot connect to the server. Please check that your backend is running.";
+      }
+
+      alert(message);
+    } finally {
+      setCancellingBookingId(null);
     }
   };
 
@@ -318,11 +477,7 @@ function MyBookings() {
           rating,
           comment: comment.trim(),
         },
-        {
-          headers: {
-            Authorization: `Bearer ${token}`,
-          },
-        },
+        getAuthConfig(),
       );
 
       setReviewedBookingIds((previous) => [
@@ -368,7 +523,7 @@ function MyBookings() {
   ).length;
 
   const paidCount = bookings.filter(
-    (booking) => booking.paymentStatus === "paid",
+    (booking) => String(booking.paymentStatus).toLowerCase() === "paid",
   ).length;
 
   // =====================================================
@@ -378,10 +533,11 @@ function MyBookings() {
   return (
     <main className="my-bookings-page">
       {/* PAGE HEADING */}
+
       <section className="bookings-heading">
         <div className="heading-content">
           <span className="heading-eyebrow">
-            STAYORA <span> / </span> YOUR JOURNEY
+            STAYORA <span>/</span> YOUR JOURNEY
           </span>
 
           <h1>Your reservations.</h1>
@@ -414,7 +570,8 @@ function MyBookings() {
         </div>
       </section>
 
-      {/* BOOKINGS SECTION */}
+      {/* BOOKINGS CONTENT */}
+
       <section className="bookings-content">
         <div className="bookings-section-heading">
           <div>
@@ -427,6 +584,19 @@ function MyBookings() {
             {bookings.length === 1 ? "reservation" : "reservations"}
           </span>
         </div>
+
+        {/* ERROR MESSAGE */}
+
+        {errorMessage && (
+          <div className="booking-error">
+            <p>{errorMessage}</p>
+            <button type="button" onClick={fetchBookings}>
+              Try again
+            </button>
+          </div>
+        )}
+
+        {/* EMPTY BOOKINGS */}
 
         {bookings.length === 0 ? (
           <div className="empty-bookings">
@@ -444,26 +614,39 @@ function MyBookings() {
         ) : (
           <div className="booking-list">
             {bookings.map((booking) => {
-              const hotel = booking.hotel || {};
+              const hotel =
+                booking.hotel && typeof booking.hotel === "object"
+                  ? booking.hotel
+                  : {};
 
-              const hasReviewed = reviewedBookingIds.includes(
-                String(booking._id),
-              );
+              const bookingId = String(booking._id);
+
+              const hasReviewed = reviewedBookingIds.includes(bookingId);
 
               const eligibleForReview = canReviewBooking(booking);
 
-              const isReviewOpen = reviewTarget?._id === booking._id;
+              const isReviewOpen = String(reviewTarget?._id) === bookingId;
 
-              const paymentStatus = (
-                booking.paymentStatus || "pending"
+              const paymentStatus = String(
+                booking.paymentStatus || "pending",
               ).toLowerCase();
 
               const isPaid = paymentStatus === "paid";
+
+              const paymentProvider = normalizePaymentProvider(booking);
+              const requiresSupportCancellation =
+                isPaid && paymentProvider !== "demo";
+
+              const isCancelled =
+                String(booking.status).toLowerCase() === "cancelled";
+
+              const isCancelling = String(cancellingBookingId) === bookingId;
 
               return (
                 <article className="booking-card" key={booking._id}>
                   <div className="booking-card-main">
                     {/* HOTEL IMAGE */}
+
                     <div className="booking-photo-wrap">
                       <img
                         className="booking-image"
@@ -478,6 +661,7 @@ function MyBookings() {
                     </div>
 
                     {/* BOOKING INFORMATION */}
+
                     <div className="booking-information">
                       <div className="hotel-title-row">
                         <div>
@@ -497,15 +681,26 @@ function MyBookings() {
                           className={`booking-status ${
                             booking.status === "confirmed"
                               ? "status-confirmed"
-                              : "status-cancelled"
+                              : isCancelled
+                                ? "status-cancelled"
+                                : "status-pending"
                           }`}
                         >
                           <span className="status-dot" />
-                          {booking.status || "Unknown"}
+                          {booking.status || "Pending"}
                         </span>
                       </div>
 
+                      {/* PAYMENT METHOD */}
+
+                      <div className="payment-status-row">
+                        <span className="payment-label">Payment method:</span>
+
+                        <strong>{getPaymentMethod(paymentProvider)}</strong>
+                      </div>
+
                       {/* PAYMENT STATUS */}
+
                       <div className="payment-status-row">
                         <span className="payment-label">Payment status:</span>
 
@@ -517,7 +712,60 @@ function MyBookings() {
                         </span>
                       </div>
 
+                      {/* DEMO PAYMENT */}
+
+                      {paymentProvider === "demo" && isPaid && (
+                        <div className="payment-instruction">
+                          <strong>Demo Payment Successful</strong>
+
+                          <p>
+                            Your simulated payment was successful. No real money
+                            was charged.
+                          </p>
+                        </div>
+                      )}
+
+                      {/* PAY AT HOTEL */}
+
+                      {!isCancelled &&
+                        !isPaid &&
+                        paymentProvider === "pay_at_hotel" && (
+                          <div className="payment-instruction">
+                            <strong>Pay at Hotel</strong>
+
+                            <p>
+                              Please pay directly at the hotel during your
+                              arrival. Your payment will remain pending until
+                              the hotel confirms it.
+                            </p>
+                          </div>
+                        )}
+
+                      {/* BANK TRANSFER */}
+
+                      {!isCancelled &&
+                        !isPaid &&
+                        paymentProvider === "bank_transfer" && (
+                          <div className="payment-instruction">
+                            <strong>Bank Transfer</strong>
+
+                            <p>
+                              Contact the hotel administrator for official bank
+                              account details. Your transfer must be verified by
+                              the hotel before payment is marked as paid.
+                            </p>
+
+                            {booking.bankTransferReference && (
+                              <p>
+                                Transfer reference:{" "}
+                                <strong>{booking.bankTransferReference}</strong>
+                              </p>
+                            )}
+                          </div>
+                        )}
+
                       {/* STAY DATES */}
+
                       <div className="stay-dates">
                         <div className="stay-date-box">
                           <span className="date-caption">CHECK-IN</span>
@@ -541,6 +789,7 @@ function MyBookings() {
                       </div>
 
                       {/* BOOKING DETAILS */}
+
                       <div className="booking-meta">
                         <div className="meta-item">
                           <span className="meta-icon">♙</span>
@@ -555,11 +804,17 @@ function MyBookings() {
                           <span className="meta-icon">▦</span>
 
                           <span>
-                            <small>Booking ID</small>
+                            <small>Rooms</small>
+                            <strong>{booking.rooms ?? "—"}</strong>
+                          </span>
+                        </div>
 
-                            <strong>
-                              {String(booking._id).slice(-8).toUpperCase()}
-                            </strong>
+                        <div className="meta-item">
+                          <span className="meta-icon">#</span>
+
+                          <span>
+                            <small>Booking ID</small>
+                            <strong>{bookingId.slice(-8).toUpperCase()}</strong>
                           </span>
                         </div>
 
@@ -576,40 +831,26 @@ function MyBookings() {
                       </div>
 
                       {/* ACTION BUTTONS */}
+
                       <div className="booking-card-footer">
                         <div className="booking-actions">
-                          {/* PAYMENT */}
-                          {booking.status !== "cancelled" && (
-                            <>
-                              {isPaid ? (
-                                <button
-                                  type="button"
-                                  className="receipt-btn"
-                                  onClick={() => viewReceipt(booking._id)}
-                                  disabled={loadingReceiptId === booking._id}
-                                >
-                                  {loadingReceiptId === booking._id
-                                    ? "Loading receipt..."
-                                    : "View Receipt ↗"}
-                                </button>
-                              ) : (
-                                <button
-                                  type="button"
-                                  className="pay-now-btn"
-                                  onClick={() => initializePayment(booking._id)}
-                                  disabled={payingBookingId !== null}
-                                >
-                                  {payingBookingId === booking._id
-                                    ? "Preparing secure checkout..."
-                                    : paymentStatus === "failed"
-                                      ? "Try Payment Again →"
-                                      : "Pay Now →"}
-                                </button>
-                              )}
-                            </>
+                          {/* RECEIPT */}
+
+                          {!isCancelled && isPaid && (
+                            <button
+                              type="button"
+                              className="receipt-btn"
+                              onClick={() => viewReceipt(booking._id)}
+                              disabled={loadingReceiptId === booking._id}
+                            >
+                              {loadingReceiptId === booking._id
+                                ? "Loading receipt..."
+                                : "View Receipt ↗"}
+                            </button>
                           )}
 
-                          {/* REVIEWS */}
+                          {/* REVIEW */}
+
                           {eligibleForReview &&
                             (hasReviewed ? (
                               <button
@@ -629,15 +870,40 @@ function MyBookings() {
                               </button>
                             ))}
 
-                          {/* CANCEL */}
-                          {booking.status === "confirmed" && (
+                          {/* CANCEL RESERVATION */}
+
+                          {!isCancelled && (
                             <button
-                              className="cancel-btn"
                               type="button"
+                              className="cancel-btn"
                               onClick={() => deleteBooking(booking._id)}
+                              disabled={
+                                Boolean(cancellingBookingId) ||
+                                requiresSupportCancellation
+                              }
+                              title={
+                                requiresSupportCancellation
+                                  ? "Paid reservations require support to cancel and request a refund."
+                                  : undefined
+                              }
+                              aria-label={`Cancel reservation for ${
+                                hotel.name || "hotel"
+                              }`}
                             >
-                              Cancel reservation
+                              {isCancelling
+                                ? "Cancelling..."
+                                : requiresSupportCancellation
+                                  ? "Contact support to cancel"
+                                  : "Cancel reservation"}
                             </button>
+                          )}
+
+                          {/* CANCELLED LABEL */}
+
+                          {isCancelled && (
+                            <span className="cancelled-label">
+                              ✓ Reservation cancelled
+                            </span>
                           )}
                         </div>
 
@@ -651,6 +917,7 @@ function MyBookings() {
                   </div>
 
                   {/* REVIEW FORM */}
+
                   {isReviewOpen && (
                     <form className="review-form" onSubmit={submitReview}>
                       <div className="review-form-heading">
@@ -714,7 +981,7 @@ function MyBookings() {
                         id={`review-comment-${booking._id}`}
                         value={comment}
                         onChange={(event) => setComment(event.target.value)}
-                        placeholder="What did you love about this hotel? Tell other travelers about your experience..."
+                        placeholder="Tell other travelers about your experience..."
                         minLength={5}
                         maxLength={1000}
                         rows={5}
@@ -757,6 +1024,7 @@ function MyBookings() {
       </section>
 
       {/* PAYMENT RECEIPT MODAL */}
+
       {receipt && (
         <div className="receipt-overlay">
           <div className="receipt-modal" id="payment-receipt">
@@ -787,7 +1055,7 @@ function MyBookings() {
             <div className="receipt-details">
               <div>
                 <small>Receipt number</small>
-                <strong>{receipt.receiptNumber}</strong>
+                <strong>{receipt.receiptNumber || "—"}</strong>
               </div>
 
               <div>
@@ -813,7 +1081,9 @@ function MyBookings() {
               <div>
                 <small>Booking ID</small>
                 <strong>
-                  {String(receipt.bookingId).slice(-8).toUpperCase()}
+                  {String(receipt.bookingId || "")
+                    .slice(-8)
+                    .toUpperCase() || "—"}
                 </strong>
               </div>
 
@@ -848,8 +1118,10 @@ function MyBookings() {
               </div>
 
               <div>
-                <small>Payment provider</small>
-                <strong>{receipt.paymentProvider || "Chapa"}</strong>
+                <small>Payment method</small>
+                <strong>
+                  {getPaymentMethod(normalizePaymentProvider(receipt))}
+                </strong>
               </div>
             </div>
 

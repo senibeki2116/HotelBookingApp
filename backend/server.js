@@ -36,9 +36,15 @@ const app = express();
 // MIDDLEWARE
 // ========================================
 
+const frontendOrigins = [
+  process.env.FRONTEND_URL || "http://localhost:5174",
+  "http://localhost:5173",
+  "http://localhost:5174",
+];
+
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || "http://localhost:5174",
+    origin: frontendOrigins,
     credentials: true,
   }),
 );
